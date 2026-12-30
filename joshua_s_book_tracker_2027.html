@@ -1,0 +1,1697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Joshua's Book Tracker (2027)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS for Excel Export & Import -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Inter & Space Grotesk -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            digi: {
+              orange: '#FF6B00',
+              'orange-dark': '#E05D00',
+              'orange-light': '#FFF0E5',
+              blue: '#0088FF',
+              'blue-dark': '#006AD1',
+              'blue-light': '#E6F3FF',
+              sky: '#F0F7FF',
+              grid: '#D8EAFF',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Digital World subtle sky-blue grid background */
+    body {
+      background-color: #F4F9FF;
+      background-image:
+        linear-gradient(to right, rgba(0, 136, 255, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 136, 255, 0.08) 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: #0F172A;
+    }
+
+    /* Digivice crisp card styling */
+    .digi-card {
+      background: #FFFFFF;
+      border: 1.5px solid #D6E6FF;
+      border-radius: 1rem;
+      box-shadow: 0 4px 16px -4px rgba(0, 102, 204, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    /* Subtle scrollbar for horizontal tables */
+    .table-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: #EFF6FF;
+      border-radius: 999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #93C5FD;
+      border-radius: 999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb:hover {
+      background: #0088FF;
+    }
+
+    /* AI Badge animation */
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.72; }
+    }
+    .ai-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 1px 6px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #0088FF 0%, #38BDF8 100%);
+      color: #FFFFFF;
+      text-transform: uppercase;
+      animation: pulseSoft 2.5s ease-in-out infinite;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    /* Input focus ring */
+    .digi-input:focus, .digi-select:focus, .digi-textarea:focus {
+      outline: none;
+      border-color: #0088FF;
+      box-shadow: 0 0 0 3px rgba(0, 136, 255, 0.16);
+    }
+
+    /* Smooth tab transitions */
+    .tab-panel {
+      display: none;
+    }
+    .tab-panel.active {
+      display: block;
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Padding bottom on mobile so sticky bottom nav doesn't cover content */
+    @media (max-width: 767px) {
+      main { padding-bottom: 5.5rem; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Toast Notification Container (No alert()/confirm()) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 md:px-0 pointer-events-none"></div>
+
+  <!-- Custom Delete Confirmation Modal -->
+  <div id="delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="digi-card max-w-md w-full p-6">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/>
+          </svg>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-lg text-slate-900">Delete Book Entry?</h3>
+          <p class="text-sm text-slate-600 mt-1">Are you sure you want to remove <span id="delete-book-title" class="font-semibold text-slate-900"></span> from your 2027 tracker? This cannot be undone.</p>
+        </div>
+      </div>
+      <div class="mt-6 flex items-center justify-end gap-3">
+        <button type="button" onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+        <button type="button" id="confirm-delete-btn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-red-600 text-white hover:bg-red-700 shadow-sm transition">Delete Book</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header (Desktop Tabs + Brand) -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-blue-100">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-digi-orange to-amber-500 text-white flex items-center justify-center shadow-md shadow-orange-500/20 border-2 border-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display font-bold text-base sm:text-lg leading-tight text-slate-900">
+            Joshua's Book Tracker <span class="text-digi-orange">(2027)</span>
+          </h1>
+          <p class="text-[11px] font-medium text-digi-blue uppercase tracking-wider">Digivice Annual Encoder</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation Tabs -->
+      <nav class="hidden md:flex items-center gap-1.5 bg-digi-sky p-1 rounded-xl border border-blue-100">
+        <button data-tab="library" class="nav-tab flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+          Library
+          <span id="nav-book-count" class="ml-0.5 text-xs px-1.5 py-0.5 rounded-full bg-white text-digi-blue border border-blue-100">0</span>
+        </button>
+        <button data-tab="scan" class="nav-tab flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          Scan AI
+        </button>
+        <button data-tab="add" class="nav-tab flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          Add Book
+        </button>
+        <button data-tab="excel" class="nav-tab flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          Excel
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ========================================== -->
+    <!-- TAB 1: LIBRARY                             -->
+    <!-- ========================================== -->
+    <section id="tab-library" class="tab-panel active space-y-5">
+      <!-- Quick KPI Strip (No cost fields!) -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+        <div class="digi-card p-4 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Books Logged</p>
+            <p id="stat-total-books" class="font-display text-2xl font-bold text-slate-900 mt-0.5">0</p>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-digi-orange-light text-digi-orange flex items-center justify-center font-bold">📚</div>
+        </div>
+        <div class="digi-card p-4 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Total Pages</p>
+            <p id="stat-total-pages" class="font-display text-2xl font-bold text-slate-900 mt-0.5">0</p>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-digi-blue-light text-digi-blue flex items-center justify-center font-bold">📄</div>
+        </div>
+        <div class="digi-card p-4 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Avg Rating</p>
+            <p id="stat-avg-rating" class="font-display text-2xl font-bold text-slate-900 mt-0.5">—</p>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center font-bold">⭐</div>
+        </div>
+        <div class="digi-card p-4 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide">DNF Count</p>
+            <p id="stat-dnf-count" class="font-display text-2xl font-bold text-slate-900 mt-0.5">0</p>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center font-bold">🛑</div>
+        </div>
+      </div>
+
+      <!-- Search, Filter & View Toggle Bar -->
+      <div class="digi-card p-4 flex flex-col lg:flex-row lg:items-center gap-3 justify-between">
+        <div class="relative flex-1 max-w-md">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
+          </svg>
+          <input id="search-input" type="text" placeholder="Search title, author, genre, vibe..." class="digi-input w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50/50" />
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="filter-format" class="digi-select px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white text-slate-700 font-medium">
+            <option value="">All Formats</option>
+            <option value="Physical">Physical</option>
+            <option value="Ebook">Ebook</option>
+            <option value="Audiobook">Audiobook</option>
+          </select>
+          <select id="filter-fnf" class="digi-select px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white text-slate-700 font-medium">
+            <option value="">Fiction & NF</option>
+            <option value="Fiction">Fiction</option>
+            <option value="Nonfiction">Nonfiction</option>
+          </select>
+          <select id="filter-vibe" class="digi-select px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white text-slate-700 font-medium">
+            <option value="">All Vibes</option>
+          </select>
+          <button type="button" onclick="switchTab('add')" class="px-4 py-2 rounded-xl bg-digi-orange hover:bg-digi-orange-dark text-white text-sm font-semibold shadow-sm shadow-orange-500/20 transition flex items-center gap-1.5">
+            <span>+</span> Add Book
+          </button>
+        </div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-library" class="digi-card p-10 text-center hidden">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-digi-blue-light text-digi-blue flex items-center justify-center mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+          </svg>
+        </div>
+        <h3 class="font-display font-bold text-xl text-slate-900">Your 2027 Reading Database is Fresh!</h3>
+        <p class="text-sm text-slate-600 max-w-md mx-auto mt-2">Start encoding your books manually or scan a book cover with Gemini AI to pre-fill details automatically. You can also import your existing Excel template.</p>
+        <div class="mt-6 flex flex-wrap justify-center gap-3">
+          <button type="button" onclick="switchTab('scan')" class="px-5 py-2.5 rounded-xl bg-digi-blue hover:bg-digi-blue-dark text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/></svg>
+            Scan Book Cover
+          </button>
+          <button type="button" onclick="switchTab('add')" class="px-5 py-2.5 rounded-xl bg-digi-orange hover:bg-digi-orange-dark text-white text-sm font-semibold shadow-sm transition">
+            + Encode First Book
+          </button>
+          <button type="button" onclick="switchTab('excel')" class="px-5 py-2.5 rounded-xl bg-white border border-blue-200 text-digi-blue hover:bg-digi-blue-light text-sm font-semibold transition">
+            Import Excel
+          </button>
+        </div>
+      </div>
+
+      <!-- Library Table (Desktop/Horizontal Scroll) -->
+      <div id="library-table-wrapper" class="digi-card overflow-hidden hidden">
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-left border-collapse min-w-[900px]">
+            <thead>
+              <tr class="bg-digi-sky border-b border-blue-100 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th class="py-3.5 px-4">Title / Author</th>
+                <th class="py-3.5 px-4">Format & Pages</th>
+                <th class="py-3.5 px-4">Genre & F/NF</th>
+                <th class="py-3.5 px-4">Vibe / Mood</th>
+                <th class="py-3.5 px-4">Dates</th>
+                <th class="py-3.5 px-4">Rating</th>
+                <th class="py-3.5 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="library-tbody" class="divide-y divide-blue-50 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: AI BOOK COVER SCANNER               -->
+    <!-- ========================================== -->
+    <section id="tab-scan" class="tab-panel space-y-5">
+      <div class="digi-card p-6 sm:p-8 max-w-3xl mx-auto">
+        <div class="flex items-start justify-between gap-4 mb-6">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-digi-blue bg-digi-blue-light px-2.5 py-1 rounded-full">
+              ✨ Gemini Vision AI
+            </span>
+            <h2 class="font-display font-bold text-2xl text-slate-900 mt-2">Scan Book Cover</h2>
+            <p class="text-sm text-slate-600 mt-1">Upload or snap a photo of a book cover. AI will extract metadata and pre-fill your Annual Template form with <span class="font-semibold text-digi-blue">AI</span> badges.</p>
+          </div>
+        </div>
+
+        <!-- Upload / Capture Dropzone -->
+        <label for="cover-file-input" class="block border-2 border-dashed border-blue-200 hover:border-digi-blue bg-digi-sky/60 hover:bg-digi-blue-light/40 rounded-2xl p-6 sm:p-8 text-center cursor-pointer transition">
+          <input id="cover-file-input" type="file" accept="image/*" capture="environment" class="hidden" />
+          <div id="scan-placeholder" class="space-y-3">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-white shadow-sm border border-blue-100 text-digi-orange flex items-center justify-center">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+              </svg>
+            </div>
+            <div>
+              <p class="font-semibold text-slate-900">Tap to take photo or choose cover image</p>
+              <p class="text-xs text-slate-500 mt-1">Supports JPG, PNG, WebP • Auto-captures Cover Image Name</p>
+            </div>
+          </div>
+
+          <!-- Preview Image -->
+          <div id="scan-preview-container" class="hidden flex-col items-center gap-3">
+            <img id="scan-preview-img" src="" alt="Book cover preview" class="max-h-72 rounded-xl shadow-md border-2 border-white object-contain" />
+            <p class="text-xs font-semibold text-slate-700 bg-white px-3 py-1 rounded-full border border-blue-100">
+              File: <span id="scan-file-name" class="text-digi-blue"></span>
+            </p>
+          </div>
+        </label>
+
+        <!-- Action Buttons -->
+        <div class="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <button type="button" id="clear-scan-btn" class="hidden px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold transition">
+            Clear Photo
+          </button>
+          <button type="button" id="run-ai-scan-btn" disabled class="flex-1 sm:flex-none sm:ml-auto px-6 py-3 rounded-xl bg-digi-orange hover:bg-digi-orange-dark disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-md shadow-orange-500/20 transition flex items-center justify-center gap-2">
+            <svg id="scan-spinner" class="w-4 h-4 animate-spin hidden" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+            </svg>
+            <span id="scan-btn-text">✨ Scan Cover with AI</span>
+          </button>
+        </div>
+
+        <div id="scan-status" class="mt-4 hidden text-sm rounded-xl p-3.5 border"></div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: ADD / EDIT BOOK FORM                -->
+    <!-- ========================================== -->
+    <section id="tab-add" class="tab-panel">
+      <form id="book-form" class="space-y-5 max-w-5xl mx-auto">
+        <!-- Form Header -->
+        <div class="digi-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 id="form-heading" class="font-display font-bold text-xl text-slate-900">Encode New Book</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Aligned to <strong>The Unhinged Book Tracker TEMPLATE</strong> (Annual Template, zero cost fields).</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="resetForm()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold transition">Reset</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-digi-orange hover:bg-digi-orange-dark text-white text-sm font-semibold shadow-sm shadow-orange-500/20 transition">Save Book</button>
+          </div>
+        </div>
+
+        <input type="hidden" id="edit-book-id" />
+
+        <!-- SECTION 1: Core Book Info -->
+        <div class="digi-card p-5 sm:p-6 space-y-4">
+          <h3 class="font-display font-bold text-sm uppercase tracking-wider text-digi-blue border-b border-blue-50 pb-2">1. Core Book Info</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="sm:col-span-2 lg:col-span-2">
+              <label for="f-title" class="block text-xs font-semibold text-slate-700 mb-1">Title * <span class="badge-slot" data-for="f-title"></span></label>
+              <input id="f-title" name="title" type="text" required placeholder="e.g., Martyr!" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-author" class="block text-xs font-semibold text-slate-700 mb-1">Author * <span class="badge-slot" data-for="f-author"></span></label>
+              <input id="f-author" name="author" type="text" required placeholder="e.g., Kaveh Akbar" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-yearPub" class="block text-xs font-semibold text-slate-700 mb-1">Year Pub <span class="badge-slot" data-for="f-yearPub"></span></label>
+              <input id="f-yearPub" name="yearPub" type="text" placeholder="2024" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-pubLanguage" class="block text-xs font-semibold text-slate-700 mb-1">Pub Language <span class="badge-slot" data-for="f-pubLanguage"></span></label>
+              <input id="f-pubLanguage" name="pubLanguage" type="text" placeholder="English" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-publisher" class="block text-xs font-semibold text-slate-700 mb-1">Publisher <span class="badge-slot" data-for="f-publisher"></span></label>
+              <input id="f-publisher" name="publisher" type="text" placeholder="Knopf" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div class="sm:col-span-2 lg:col-span-3">
+              <label for="f-coverImageName" class="block text-xs font-semibold text-slate-700 mb-1">Cover Image Name <span class="badge-slot" data-for="f-coverImageName"></span></label>
+              <input id="f-coverImageName" name="coverImageName" type="text" placeholder="e.g., martyr_cover.jpg (auto-filled when scanning)" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50/50" />
+            </div>
+          </div>
+        </div>
+
+        <!-- SECTION 2: Author Details -->
+        <div class="digi-card p-5 sm:p-6 space-y-4">
+          <h3 class="font-display font-bold text-sm uppercase tracking-wider text-digi-blue border-b border-blue-50 pb-2">2. Author Details</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="sm:col-span-2 grid grid-cols-2 gap-3 bg-digi-sky/60 p-3 rounded-xl border border-blue-100">
+              <div>
+                <label for="f-authorBirth" class="block text-[11px] font-semibold text-slate-600 mb-1">Author Birth <span class="badge-slot" data-for="f-authorBirth"></span></label>
+                <input id="f-authorBirth" name="authorBirth" type="text" placeholder="1989" class="digi-input w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white" />
+              </div>
+              <div>
+                <label for="f-authorDeath" class="block text-[11px] font-semibold text-slate-600 mb-1">Author Death <span class="badge-slot" data-for="f-authorDeath"></span></label>
+                <input id="f-authorDeath" name="authorDeath" type="text" placeholder="Living / Year" class="digi-input w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white" />
+              </div>
+            </div>
+            <div>
+              <label for="f-gender" class="block text-xs font-semibold text-slate-700 mb-1">Gender <span class="badge-slot" data-for="f-gender"></span></label>
+              <input id="f-gender" name="gender" type="text" placeholder="e.g., Male, Female, Non-binary" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-nationality" class="block text-xs font-semibold text-slate-700 mb-1">Nationality <span class="badge-slot" data-for="f-nationality"></span></label>
+              <input id="f-nationality" name="nationality" type="text" placeholder="e.g., Filipino, Japanese" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-authorRace" class="block text-xs font-semibold text-slate-700 mb-1">Author Race <span class="badge-slot" data-for="f-authorRace"></span></label>
+              <input id="f-authorRace" name="authorRace" type="text" placeholder="e.g., Asian, White, Black" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-lgbtq" class="block text-xs font-semibold text-slate-700 mb-1">LGBTQ+ <span class="badge-slot" data-for="f-lgbtq"></span></label>
+              <select id="f-lgbtq" name="lgbtq" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="">Select...</option>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+                <option value="Unknown">Unknown</option>
+              </select>
+            </div>
+            <div>
+              <label for="f-disabled" class="block text-xs font-semibold text-slate-700 mb-1">Disabled <span class="badge-slot" data-for="f-disabled"></span></label>
+              <select id="f-disabled" name="disabled" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="">Select...</option>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+                <option value="Unknown">Unknown</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- SECTION 3: Reading Flags -->
+        <div class="digi-card p-5 sm:p-6 space-y-4">
+          <h3 class="font-display font-bold text-sm uppercase tracking-wider text-digi-blue border-b border-blue-50 pb-2">3. Reading Flags</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div>
+              <label for="f-bookClub" class="block text-xs font-semibold text-slate-700 mb-1">Book Club Read?</label>
+              <select id="f-bookClub" name="bookClub" class="digi-select w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="No">No</option><option value="Yes">Yes</option>
+              </select>
+            </div>
+            <div>
+              <label for="f-reread" class="block text-xs font-semibold text-slate-700 mb-1">Re-read?</label>
+              <select id="f-reread" name="reread" class="digi-select w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="No">No</option><option value="Yes">Yes</option>
+              </select>
+            </div>
+            <div>
+              <label for="f-debut" class="block text-xs font-semibold text-slate-700 mb-1">Debut? <span class="badge-slot" data-for="f-debut"></span></label>
+              <select id="f-debut" name="debut" class="digi-select w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="No">No</option><option value="Yes">Yes</option>
+              </select>
+            </div>
+            <div>
+              <label for="f-newToMe" class="block text-xs font-semibold text-slate-700 mb-1">New to me?</label>
+              <select id="f-newToMe" name="newToMe" class="digi-select w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="Yes">Yes</option><option value="No">No</option>
+              </select>
+            </div>
+            <div>
+              <label for="f-series" class="block text-xs font-semibold text-slate-700 mb-1">Series? <span class="badge-slot" data-for="f-series"></span></label>
+              <select id="f-series" name="series" class="digi-select w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="No">No</option><option value="Yes">Yes</option>
+              </select>
+            </div>
+            <div>
+              <label for="f-banned" class="block text-xs font-semibold text-slate-700 mb-1">Banned</label>
+              <select id="f-banned" name="banned" class="digi-select w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="No">No</option><option value="Yes">Yes</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- SECTION 4: Content & Vibe (CURATED DROPDOWNS) -->
+        <div class="digi-card p-5 sm:p-6 space-y-4 border-blue-200">
+          <div class="flex items-center justify-between border-b border-blue-50 pb-2">
+            <h3 class="font-display font-bold text-sm uppercase tracking-wider text-digi-orange">4. Content & Vibe (Dropdowns)</h3>
+            <span class="text-[11px] font-medium text-slate-500">Select "Other / Custom" if needed</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- F/NF -->
+            <div>
+              <label for="f-fnf" class="block text-xs font-semibold text-slate-700 mb-1">F/NF <span class="badge-slot" data-for="f-fnf"></span></label>
+              <select id="f-fnf" name="fnf" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="">Select...</option>
+                <option value="Fiction">Fiction</option>
+                <option value="Nonfiction">Nonfiction</option>
+              </select>
+            </div>
+
+            <!-- Genre / Subgenre grouped -->
+            <div>
+              <label for="f-genre" class="block text-xs font-semibold text-slate-700 mb-1">Genre <span class="badge-slot" data-for="f-genre"></span></label>
+              <input id="f-genre" name="genre" type="text" placeholder="e.g., Literary Fiction, Horror" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-subgenre" class="block text-xs font-semibold text-slate-700 mb-1">Subgenre <span class="badge-slot" data-for="f-subgenre"></span></label>
+              <input id="f-subgenre" name="subgenre" type="text" placeholder="e.g., Contemporary, Cozy Fantasy" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+
+            <!-- Vibe / Mood Dropdown -->
+            <div>
+              <label for="f-vibe" class="block text-xs font-semibold text-slate-700 mb-1">Vibe/Mood <span class="badge-slot" data-for="f-vibe"></span></label>
+              <select id="f-vibe" name="vibe" data-custom="true" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+
+            <!-- POV Dropdown -->
+            <div>
+              <label for="f-pov" class="block text-xs font-semibold text-slate-700 mb-1">POV <span class="badge-slot" data-for="f-pov"></span></label>
+              <select id="f-pov" name="pov" data-custom="true" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+
+            <!-- Grade Level Dropdown -->
+            <div>
+              <label for="f-gradeLevel" class="block text-xs font-semibold text-slate-700 mb-1">Grade Level <span class="badge-slot" data-for="f-gradeLevel"></span></label>
+              <select id="f-gradeLevel" name="gradeLevel" data-custom="true" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+
+            <!-- Cry-o-meter Dropdown -->
+            <div>
+              <label for="f-cryMeter" class="block text-xs font-semibold text-slate-700 mb-1">Cry-o-meter</label>
+              <select id="f-cryMeter" name="cryMeter" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+
+            <!-- Spice Meter Dropdown -->
+            <div>
+              <label for="f-spiceMeter" class="block text-xs font-semibold text-slate-700 mb-1">Spice Meter</label>
+              <select id="f-spiceMeter" name="spiceMeter" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+
+            <!-- Gay Rating Dropdown -->
+            <div>
+              <label for="f-gayRating" class="block text-xs font-semibold text-slate-700 mb-1">Gay Rating</label>
+              <select id="f-gayRating" name="gayRating" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+
+            <!-- Disability Rep Dropdown -->
+            <div>
+              <label for="f-disabilityRep" class="block text-xs font-semibold text-slate-700 mb-1">Disability Rep</label>
+              <select id="f-disabilityRep" name="disabilityRep" data-custom="true" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+
+            <!-- Bechdel Test Dropdown -->
+            <div>
+              <label for="f-bechdel" class="block text-xs font-semibold text-slate-700 mb-1">Bechdel Test</label>
+              <select id="f-bechdel" name="bechdel" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+
+            <!-- Themes Dropdown -->
+            <div>
+              <label for="f-themes" class="block text-xs font-semibold text-slate-700 mb-1">Themes <span class="badge-slot" data-for="f-themes"></span></label>
+              <select id="f-themes" name="themes" data-custom="true" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+
+            <!-- Trigger Warnings Dropdown -->
+            <div>
+              <label for="f-triggers" class="block text-xs font-semibold text-slate-700 mb-1">Trigger Warnings</label>
+              <select id="f-triggers" name="triggers" data-custom="true" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+
+            <div>
+              <label for="f-charGender" class="block text-xs font-semibold text-slate-700 mb-1">Character Gender</label>
+              <input id="f-charGender" name="charGender" type="text" placeholder="e.g., Male, Female, Diverse" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-charRace" class="block text-xs font-semibold text-slate-700 mb-1">Character Race</label>
+              <input id="f-charRace" name="charRace" type="text" placeholder="e.g., Iranian-American, Filipino" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-setting" class="block text-xs font-semibold text-slate-700 mb-1">Takes place in <span class="badge-slot" data-for="f-setting"></span></label>
+              <input id="f-setting" name="setting" type="text" placeholder="e.g., Tokyo, Manila, New York" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="f-awards" class="block text-xs font-semibold text-slate-700 mb-1">Awards Won</label>
+              <input id="f-awards" name="awards" type="text" placeholder="e.g., Booker Prize, Pulizer, None" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+          </div>
+        </div>
+
+        <!-- SECTION 5: Acquisition & Format (NO COST FIELDS) -->
+        <div class="digi-card p-5 sm:p-6 space-y-4">
+          <h3 class="font-display font-bold text-sm uppercase tracking-wider text-digi-blue border-b border-blue-50 pb-2">5. Acquisition & Format</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label for="f-type" class="block text-xs font-semibold text-slate-700 mb-1">Type (Format)</label>
+              <select id="f-type" name="type" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="Physical">Physical</option>
+                <option value="Ebook">Ebook</option>
+                <option value="Audiobook">Audiobook</option>
+              </select>
+            </div>
+            <div id="narrator-wrapper" class="hidden">
+              <label for="f-narrator" class="block text-xs font-semibold text-slate-700 mb-1">Audiobook Narrator</label>
+              <input id="f-narrator" name="narrator" type="text" placeholder="Narrator name" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-recommendedBy" class="block text-xs font-semibold text-slate-700 mb-1">Who recommended it</label>
+              <input id="f-recommendedBy" name="recommendedBy" type="text" placeholder="Friend, BookTok, Club" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-condition" class="block text-xs font-semibold text-slate-700 mb-1">Condition</label>
+              <input id="f-condition" name="condition" type="text" placeholder="New, Used, Digital" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-where" class="block text-xs font-semibold text-slate-700 mb-1">Where</label>
+              <input id="f-where" name="where" type="text" placeholder="Fully Booked, Drive, Gift" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-library" class="block text-xs font-semibold text-slate-700 mb-1">Library</label>
+              <select id="f-library" name="library" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="No">No</option><option value="Yes">Yes</option>
+              </select>
+            </div>
+            <div>
+              <label for="f-donated" class="block text-xs font-semibold text-slate-700 mb-1">Donated?</label>
+              <select id="f-donated" name="donated" class="digi-select w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="No">No</option><option value="Yes">Yes</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- SECTION 6: Reading Log & Decimal Rating -->
+        <div class="digi-card p-5 sm:p-6 space-y-4">
+          <h3 class="font-display font-bold text-sm uppercase tracking-wider text-digi-blue border-b border-blue-50 pb-2">6. Reading Log & Rating</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label for="f-dateStarted" class="block text-xs font-semibold text-slate-700 mb-1">Date Started</label>
+              <input id="f-dateStarted" name="dateStarted" type="date" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-dateFinished" class="block text-xs font-semibold text-slate-700 mb-1">Date Finished</label>
+              <input id="f-dateFinished" name="dateFinished" type="date" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-daysToRead" class="block text-xs font-semibold text-slate-700 mb-1">Days to Read <span class="text-[10px] text-slate-400">(auto)</span></label>
+              <input id="f-daysToRead" name="daysToRead" type="number" step="1" readonly placeholder="Auto" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 text-slate-600" />
+            </div>
+            <div>
+              <label for="f-hours" class="block text-xs font-semibold text-slate-700 mb-1">Hours</label>
+              <input id="f-hours" name="hours" type="number" step="0.1" min="0" placeholder="e.g., 7.5" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-pages" class="block text-xs font-semibold text-slate-700 mb-1">Pages <span class="badge-slot" data-for="f-pages"></span></label>
+              <input id="f-pages" name="pages" type="number" step="1" min="0" placeholder="e.g., 352" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label for="f-speed" class="block text-xs font-semibold text-slate-700 mb-1">Speed (p/hr) <span class="text-[10px] text-slate-400">(auto)</span></label>
+              <input id="f-speed" name="speed" type="text" readonly placeholder="Auto" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50 text-slate-600" />
+            </div>
+            <div>
+              <label for="f-wordCount" class="block text-xs font-semibold text-slate-700 mb-1">Word Count</label>
+              <input id="f-wordCount" name="wordCount" type="number" step="1" min="0" placeholder="Optional" class="digi-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div class="flex items-end pb-2">
+              <label class="flex items-center gap-2.5 cursor-pointer select-none bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200 w-full">
+                <input id="f-dnf" name="dnf" type="checkbox" class="w-4 h-4 rounded text-digi-orange focus:ring-digi-orange" />
+                <span class="text-sm font-semibold text-slate-700">DNF (Did Not Finish)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Decimal Rating with Live Star Preview -->
+          <div class="bg-amber-50/60 border border-amber-100 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex-1 max-w-xs">
+              <label for="f-rating" class="block text-xs font-bold text-slate-800 uppercase tracking-wide mb-1">Decimal Rating (0.00 – 5.00)</label>
+              <input id="f-rating" name="rating" type="number" min="0" max="5" step="0.25" placeholder="e.g., 4.5, 3.75, 4.25" class="digi-input w-full px-3.5 py-2 rounded-xl border border-amber-200 bg-white text-sm font-semibold" />
+            </div>
+            <div class="flex items-center gap-3">
+              <div id="star-preview" class="flex items-center gap-1 text-2xl text-amber-400"></div>
+              <span id="rating-label" class="font-display font-bold text-lg text-slate-800 min-w-[3.5rem] text-right">— / 5</span>
+            </div>
+          </div>
+
+          <!-- Personal Notes -->
+          <div>
+            <label for="f-notes" class="block text-xs font-semibold text-slate-700 mb-1">Personal Notes</label>
+            <textarea id="f-notes" name="notes" rows="3" placeholder="Favorite quotes, thoughts, unhinged commentary..." class="digi-textarea w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></textarea>
+          </div>
+        </div>
+
+        <!-- Bottom Submit Bar -->
+        <div class="flex items-center justify-end gap-3 pt-2">
+          <button type="button" onclick="resetForm()" class="px-5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">Clear Form</button>
+          <button type="submit" class="px-6 py-2.5 rounded-xl bg-digi-orange hover:bg-digi-orange-dark text-white text-sm font-semibold shadow-md shadow-orange-500/20 transition">Save Book to 2027 Tracker</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 4: EXCEL EXPORT / IMPORT & STATS       -->
+    <!-- ========================================== -->
+    <section id="tab-excel" class="tab-panel space-y-5 max-w-5xl mx-auto">
+      <!-- Export / Import Actions -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="digi-card p-6 flex flex-col justify-between gap-4">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            </div>
+            <h2 class="font-display font-bold text-xl text-slate-900">Export Annual Template</h2>
+            <p class="text-sm text-slate-600 mt-1">Downloads <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-semibold">Joshua_2027_Book_Tracker.xlsx</code> with the exact <strong>Annual Template</strong> sheet headers (minus all cost columns), plus <em>Cover Image Name</em> and <em>Personal Notes</em>.</p>
+          </div>
+          <button type="button" id="export-excel-btn" class="w-full px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2">
+            Download .XLSX Spreadsheet
+          </button>
+        </div>
+
+        <div class="digi-card p-6 flex flex-col justify-between gap-4">
+          <div>
+            <div class="w-11 h-11 rounded-xl bg-digi-blue-light text-digi-blue flex items-center justify-center mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            </div>
+            <h2 class="font-display font-bold text-xl text-slate-900">Import Spreadsheet</h2>
+            <p class="text-sm text-slate-600 mt-1">Load or merge existing rows from <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">.xlsx</code>, <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">.xls</code>, or <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">.csv</code> files. Any cost columns in the imported file are automatically skipped.</p>
+          </div>
+          <label class="w-full px-5 py-3 rounded-xl bg-digi-blue hover:bg-digi-blue-dark text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+            <span>Choose Excel / CSV File</span>
+            <input id="import-excel-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Summary Stats Card -->
+      <div class="digi-card p-6 space-y-5">
+        <h3 class="font-display font-bold text-lg text-slate-900">2027 Reading Summary Stats</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div class="bg-digi-sky rounded-xl p-4 border border-blue-100">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Total Books</p>
+            <p id="excel-stat-books" class="font-display text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-digi-sky rounded-xl p-4 border border-blue-100">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Total Pages</p>
+            <p id="excel-stat-pages" class="font-display text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-digi-sky rounded-xl p-4 border border-blue-100">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Total Hours</p>
+            <p id="excel-stat-hours" class="font-display text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-digi-sky rounded-xl p-4 border border-blue-100">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Avg Rating</p>
+            <p id="excel-stat-rating" class="font-display text-2xl font-bold text-slate-900 mt-1">—</p>
+          </div>
+          <div class="bg-digi-sky rounded-xl p-4 border border-blue-100">
+            <p class="text-[11px] font-bold uppercase text-slate-500">DNF Count</p>
+            <p id="excel-stat-dnf" class="font-display text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Breakdown by Format</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white">
+              <span class="text-sm font-semibold text-slate-700">📕 Physical</span>
+              <span id="fmt-physical" class="font-display font-bold text-digi-orange">0</span>
+            </div>
+            <div class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white">
+              <span class="text-sm font-semibold text-slate-700">📱 Ebook</span>
+              <span id="fmt-ebook" class="font-display font-bold text-digi-blue">0</span>
+            </div>
+            <div class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white">
+              <span class="text-sm font-semibold text-slate-700">🎧 Audiobook</span>
+              <span id="fmt-audiobook" class="font-display font-bold text-purple-600">0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Sticky Bottom Navigation Bar -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-blue-100 px-2 py-1.5 flex items-center justify-around shadow-lg">
+    <button data-tab="library" class="mobile-nav-tab flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+      Library
+    </button>
+    <button data-tab="scan" class="mobile-nav-tab flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/></svg>
+      Scan AI
+    </button>
+    <button data-tab="add" class="mobile-nav-tab flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+      Add Book
+    </button>
+    <button data-tab="excel" class="mobile-nav-tab flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+      Excel
+    </button>
+  </nav>
+
+  <script>
+    // =========================================================
+    // 1. CONSTANTS, DROPDOWN OPTIONS & STATE
+    // =========================================================
+    const STORAGE_KEY = 'joshua_book_tracker_2027_v2';
+
+    // Exact Annual Template columns (NO cost columns!)
+    const EXCEL_COLUMNS = [
+      'Title', 'Author', 'Year Pub', 'Pub Language', 'Publisher', 'Cover Image Name',
+      'Author Birth', 'Author Death', 'Gender', 'Nationality', 'Author Race', 'LGBTQ+', 'Disabled',
+      'Book Club Read?', 'Re-read?', 'Debut?', 'New to me?', 'Series?', 'Banned',
+      'F/NF', 'POV', 'Genre', 'Subgenre', 'Gay Rating', 'Disability Rep',
+      'Character Gender', 'Character Race', 'Takes place in', 'Cry-o-meter', 'Spice Meter',
+      'Vibe/Mood', 'Themes', 'Trigger Warnings', 'Awards Won', 'Bechdel Test', 'Grade Level',
+      'Type', 'Audiobook Narrator', 'Who recommended it', 'Condition', 'Where', 'Library', 'Donated?',
+      'Date Started', 'Date Finished', 'Days to Read', 'Hours', 'Speed', 'Pages', 'Word Count',
+      'Rating', 'DNF', 'Personal Notes'
+    ];
+
+    const DROPDOWN_OPTIONS = {
+      'f-vibe': [
+        'Cozy', 'Dark', 'Emotional', 'Whimsical', 'Tense/Suspenseful', 'Reflective',
+        'Funny/Lighthearted', 'Epic', 'Melancholic', 'Hopeful', 'Unsettling/Eerie',
+        'Fast-Paced', 'Slow-Burn', 'Academic', 'Other / Custom'
+      ],
+      'f-pov': [
+        'First Person', 'Third Person Limited', 'Third Person Omniscient',
+        'Second Person', 'Multiple POV', 'Epistolary', 'Mixed', 'Other / Custom'
+      ],
+      'f-cryMeter': [
+        '0 - No Tears', '1 - A Little Misty', '2 - Teared Up',
+        '3 - Cried', '4 - Ugly Cried', '5 - Emotionally Wrecked'
+      ],
+      'f-spiceMeter': [
+        '0 - None / Fade to Black', '1 - Mild', '2 - Moderate',
+        '3 - Steamy', '4 - Spicy', '5 - Explicit'
+      ],
+      'f-gayRating': [
+        '0 - None', '1 - Minor Side Character', '2 - Notable Rep',
+        '3 - Major Character/Subplot', '4 - Main Romance/Lead', '5 - Very Queer'
+      ],
+      'f-disabilityRep': [
+        'None', 'Physical', 'Chronic Illness', 'Neurodivergent',
+        'Mental Health', 'Sensory', 'Multiple', 'Other / Custom'
+      ],
+      'f-bechdel': ['Pass', 'Fail', 'N/A'],
+      'f-gradeLevel': [
+        'Adult', 'New Adult', 'Young Adult', 'Middle Grade', "Children's", 'Other / Custom'
+      ],
+      'f-themes': [
+        'Found Family', 'Grief & Loss', 'Coming of Age', 'Identity', 'Love & Romance',
+        'Survival', 'Social Commentary', 'Mystery', 'Power & Corruption', 'Family Dynamics',
+        'Mental Health', 'Magical Realism', 'Sci-Fi Exploration', 'Other / Custom'
+      ],
+      'f-triggers': [
+        'None', 'Violence', 'Grief/Death', 'Mental Health', 'Abuse', 'Substance Use',
+        'Medical Trauma', 'Racism/Discrimination', 'Sexual Content', 'Self-Harm', 'Other / Custom'
+      ]
+    };
+
+    let books = [];
+    let aiFilledFields = new Set();
+    let scannedImageBase64 = null;
+    let scannedImageMime = null;
+    let scannedFileName = '';
+    let bookIdToDelete = null;
+
+    // =========================================================
+    // 2. INITIALIZATION
+    // =========================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      populateDropdowns();
+      loadBooks();
+      setupEventListeners();
+      switchTab('library');
+      renderAll();
+    });
+
+    function populateDropdowns() {
+      Object.entries(DROPDOWN_OPTIONS).forEach(([id, options]) => {
+        const select = document.getElementById(id);
+        if (!select) return;
+        select.innerHTML = '<option value="">Select...</option>' +
+          options.map(opt => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join('');
+      });
+
+      // Also populate library Vibe filter
+      const vibeFilter = document.getElementById('filter-vibe');
+      vibeFilter.innerHTML = '<option value="">All Vibes</option>' +
+        DROPDOWN_OPTIONS['f-vibe']
+          .filter(v => v !== 'Other / Custom')
+          .map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+    }
+
+    function loadBooks() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        books = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(books)) books = [];
+      } catch (e) {
+        books = [];
+      }
+    }
+
+    function saveBooks() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+    }
+
+    // =========================================================
+    // 3. NAVIGATION & TOASTS
+    // =========================================================
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) target.classList.add('active');
+
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'nav-tab flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition bg-white text-digi-orange shadow-sm border border-blue-100'
+          : 'nav-tab flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-digi-blue';
+      });
+
+      document.querySelectorAll('.mobile-nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'mobile-nav-tab flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-bold transition text-digi-orange bg-digi-orange-light'
+          : 'mobile-nav-tab flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition text-slate-500';
+      });
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white',
+        info: 'bg-digi-blue text-white'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-semibold flex items-center justify-between gap-3 transition ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 250);
+      }, 3200);
+    }
+
+    // =========================================================
+    // 4. EVENT LISTENERS
+    // =========================================================
+    function setupEventListeners() {
+      // Tab navigation
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Filters
+      ['search-input', 'filter-format', 'filter-fnf', 'filter-vibe'].forEach(id => {
+        document.getElementById(id).addEventListener('input', renderLibrary);
+      });
+
+      // Audiobook narrator toggle
+      document.getElementById('f-type').addEventListener('change', (e) => {
+        const wrapper = document.getElementById('narrator-wrapper');
+        wrapper.classList.toggle('hidden', e.target.value !== 'Audiobook');
+      });
+
+      // Auto-calculations
+      ['f-dateStarted', 'f-dateFinished'].forEach(id => {
+        document.getElementById(id).addEventListener('change', updateAutoCalcs);
+      });
+      ['f-pages', 'f-hours'].forEach(id => {
+        document.getElementById(id).addEventListener('input', updateAutoCalcs);
+      });
+
+      // Live star rating preview
+      document.getElementById('f-rating').addEventListener('input', updateStarPreview);
+      document.getElementById('f-dnf').addEventListener('change', updateStarPreview);
+
+      // Clear AI badge if user manually edits field
+      document.querySelectorAll('#book-form input, #book-form select, #book-form textarea').forEach(el => {
+        el.addEventListener('input', () => clearAiBadge(el.id));
+        el.addEventListener('change', () => clearAiBadge(el.id));
+      });
+
+      // Form submit
+      document.getElementById('book-form').addEventListener('submit', handleFormSubmit);
+
+      // Cover scanner
+      document.getElementById('cover-file-input').addEventListener('change', handleCoverUpload);
+      document.getElementById('clear-scan-btn').addEventListener('click', clearScan);
+      document.getElementById('run-ai-scan-btn').addEventListener('click', scanCoverWithAI);
+
+      // Excel Export / Import
+      document.getElementById('export-excel-btn').addEventListener('click', exportExcel);
+      document.getElementById('import-excel-input').addEventListener('change', importExcel);
+
+      // Confirm Delete button
+      document.getElementById('confirm-delete-btn').addEventListener('click', confirmDelete);
+    }
+
+    function updateAutoCalcs() {
+      const startVal = document.getElementById('f-dateStarted').value;
+      const endVal = document.getElementById('f-dateFinished').value;
+      const daysEl = document.getElementById('f-daysToRead');
+
+      if (startVal && endVal) {
+        const d1 = new Date(startVal);
+        const d2 = new Date(endVal);
+        const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+        daysEl.value = diff >= 0 ? diff + 1 : '';
+      } else {
+        daysEl.value = '';
+      }
+
+      const pages = parseFloat(document.getElementById('f-pages').value);
+      const hours = parseFloat(document.getElementById('f-hours').value);
+      const speedEl = document.getElementById('f-speed');
+      if (pages > 0 && hours > 0) {
+        speedEl.value = `${(pages / hours).toFixed(1)} p/hr`;
+      } else {
+        speedEl.value = '';
+      }
+    }
+
+    function updateStarPreview() {
+      const dnf = document.getElementById('f-dnf').checked;
+      const val = parseFloat(document.getElementById('f-rating').value);
+      const preview = document.getElementById('star-preview');
+      const label = document.getElementById('rating-label');
+
+      if (dnf) {
+        preview.innerHTML = '<span class="text-sm font-bold px-2.5 py-1 rounded-full bg-slate-200 text-slate-700">DNF</span>';
+        label.textContent = 'DNF';
+        return;
+      }
+
+      if (isNaN(val) || val < 0) {
+        preview.innerHTML = '☆☆☆☆☆'.split('').map(s => `<span class="text-slate-300">${s}</span>`).join('');
+        label.textContent = '— / 5';
+        return;
+      }
+
+      const clamped = Math.min(5, Math.max(0, val));
+      let html = '';
+      for (let i = 1; i <= 5; i++) {
+        if (clamped >= i) {
+          html += '<span class="text-amber-400">★</span>';
+        } else if (clamped >= i - 0.5) {
+          html += '<span class="text-amber-300">★</span>';
+        } else {
+          html += '<span class="text-slate-200">★</span>';
+        }
+      }
+      preview.innerHTML = html;
+      label.textContent = `${clamped} / 5`;
+    }
+
+    // =========================================================
+    // 5. AI BADGES HELPERS
+    // =========================================================
+    function setAiBadge(fieldId) {
+      aiFilledFields.add(fieldId);
+      const slot = document.querySelector(`.badge-slot[data-for="${fieldId}"]`);
+      if (slot) slot.innerHTML = '<span class="ai-badge">AI</span>';
+    }
+
+    function clearAiBadge(fieldId) {
+      aiFilledFields.delete(fieldId);
+      const slot = document.querySelector(`.badge-slot[data-for="${fieldId}"]`);
+      if (slot) slot.innerHTML = '';
+    }
+
+    function clearAllAiBadges() {
+      aiFilledFields.clear();
+      document.querySelectorAll('.badge-slot').forEach(slot => slot.innerHTML = '');
+    }
+
+    // =========================================================
+    // 6. CRUD & FORM HANDLING
+    // =========================================================
+    function handleFormSubmit(e) {
+      e.preventDefault();
+      const id = document.getElementById('edit-book-id').value;
+      const entry = {
+        id: id || 'bk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        title: val('f-title'),
+        author: val('f-author'),
+        yearPub: val('f-yearPub'),
+        pubLanguage: val('f-pubLanguage'),
+        publisher: val('f-publisher'),
+        coverImageName: val('f-coverImageName'),
+        authorBirth: val('f-authorBirth'),
+        authorDeath: val('f-authorDeath'),
+        gender: val('f-gender'),
+        nationality: val('f-nationality'),
+        authorRace: val('f-authorRace'),
+        lgbtq: val('f-lgbtq'),
+        disabled: val('f-disabled'),
+        bookClub: val('f-bookClub'),
+        reread: val('f-reread'),
+        debut: val('f-debut'),
+        newToMe: val('f-newToMe'),
+        series: val('f-series'),
+        banned: val('f-banned'),
+        fnf: val('f-fnf'),
+        pov: val('f-pov'),
+        genre: val('f-genre'),
+        subgenre: val('f-subgenre'),
+        gayRating: val('f-gayRating'),
+        disabilityRep: val('f-disabilityRep'),
+        charGender: val('f-charGender'),
+        charRace: val('f-charRace'),
+        setting: val('f-setting'),
+        cryMeter: val('f-cryMeter'),
+        spiceMeter: val('f-spiceMeter'),
+        vibe: val('f-vibe'),
+        themes: val('f-themes'),
+        triggers: val('f-triggers'),
+        awards: val('f-awards'),
+        bechdel: val('f-bechdel'),
+        gradeLevel: val('f-gradeLevel'),
+        type: val('f-type'),
+        narrator: val('f-type') === 'Audiobook' ? val('f-narrator') : '',
+        recommendedBy: val('f-recommendedBy'),
+        condition: val('f-condition'),
+        where: val('f-where'),
+        library: val('f-library'),
+        donated: val('f-donated'),
+        dateStarted: val('f-dateStarted'),
+        dateFinished: val('f-dateFinished'),
+        daysToRead: val('f-daysToRead'),
+        hours: val('f-hours'),
+        speed: val('f-speed'),
+        pages: val('f-pages'),
+        wordCount: val('f-wordCount'),
+        rating: val('f-rating'),
+        dnf: document.getElementById('f-dnf').checked,
+        notes: val('f-notes')
+      };
+
+      if (id) {
+        const idx = books.findIndex(b => b.id === id);
+        if (idx !== -1) books[idx] = entry;
+        showToast(`Updated "${entry.title}"`, 'success');
+      } else {
+        books.unshift(entry);
+        showToast(`Added "${entry.title}" to 2027 Tracker`, 'success');
+      }
+
+      saveBooks();
+      resetForm();
+      renderAll();
+      switchTab('library');
+    }
+
+    function resetForm() {
+      document.getElementById('book-form').reset();
+      document.getElementById('edit-book-id').value = '';
+      document.getElementById('form-heading').textContent = 'Encode New Book';
+      document.getElementById('narrator-wrapper').classList.add('hidden');
+      clearAllAiBadges();
+      updateStarPreview();
+    }
+
+    function editBook(id) {
+      const b = books.find(x => x.id === id);
+      if (!b) return;
+      resetForm();
+      document.getElementById('edit-book-id').value = b.id;
+      document.getElementById('form-heading').textContent = `Edit: ${b.title}`;
+
+      const map = {
+        'f-title': b.title, 'f-author': b.author, 'f-yearPub': b.yearPub,
+        'f-pubLanguage': b.pubLanguage, 'f-publisher': b.publisher, 'f-coverImageName': b.coverImageName,
+        'f-authorBirth': b.authorBirth, 'f-authorDeath': b.authorDeath, 'f-gender': b.gender,
+        'f-nationality': b.nationality, 'f-authorRace': b.authorRace, 'f-lgbtq': b.lgbtq,
+        'f-disabled': b.disabled, 'f-bookClub': b.bookClub, 'f-reread': b.reread,
+        'f-debut': b.debut, 'f-newToMe': b.newToMe, 'f-series': b.series, 'f-banned': b.banned,
+        'f-fnf': b.fnf, 'f-pov': b.pov, 'f-genre': b.genre, 'f-subgenre': b.subgenre,
+        'f-gayRating': b.gayRating, 'f-disabilityRep': b.disabilityRep,
+        'f-charGender': b.charGender, 'f-charRace': b.charRace, 'f-setting': b.setting,
+        'f-cryMeter': b.cryMeter, 'f-spiceMeter': b.spiceMeter, 'f-vibe': b.vibe,
+        'f-themes': b.themes, 'f-triggers': b.triggers, 'f-awards': b.awards,
+        'f-bechdel': b.bechdel, 'f-gradeLevel': b.gradeLevel, 'f-type': b.type,
+        'f-narrator': b.narrator, 'f-recommendedBy': b.recommendedBy,
+        'f-condition': b.condition, 'f-where': b.where, 'f-library': b.library,
+        'f-donated': b.donated, 'f-dateStarted': b.dateStarted, 'f-dateFinished': b.dateFinished,
+        'f-daysToRead': b.daysToRead, 'f-hours': b.hours, 'f-speed': b.speed,
+        'f-pages': b.pages, 'f-wordCount': b.wordCount, 'f-rating': b.rating, 'f-notes': b.notes
+      };
+
+      Object.entries(map).forEach(([id, v]) => {
+        const el = document.getElementById(id);
+        if (el) el.value = v ?? '';
+      });
+      document.getElementById('f-dnf').checked = Boolean(b.dnf);
+      document.getElementById('narrator-wrapper').classList.toggle('hidden', b.type !== 'Audiobook');
+      updateStarPreview();
+      switchTab('add');
+    }
+
+    function openDeleteModal(id) {
+      const b = books.find(x => x.id === id);
+      if (!b) return;
+      bookIdToDelete = id;
+      document.getElementById('delete-book-title').textContent = `"${b.title}"`;
+      const modal = document.getElementById('delete-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDeleteModal() {
+      bookIdToDelete = null;
+      const modal = document.getElementById('delete-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function confirmDelete() {
+      if (!bookIdToDelete) return;
+      books = books.filter(b => b.id !== bookIdToDelete);
+      saveBooks();
+      closeDeleteModal();
+      renderAll();
+      showToast('Book removed from tracker.', 'info');
+    }
+
+    // =========================================================
+    // 7. RENDERING LIBRARY & STATS
+    // =========================================================
+    function renderAll() {
+      renderStats();
+      renderLibrary();
+    }
+
+    function renderStats() {
+      const totalBooks = books.length;
+      const totalPages = books.reduce((s, b) => s + (parseInt(b.pages, 10) || 0), 0);
+      const totalHours = books.reduce((s, b) => s + (parseFloat(b.hours) || 0), 0);
+      const dnfCount = books.filter(b => b.dnf).length;
+      const rated = books.filter(b => !b.dnf && b.rating !== '' && !isNaN(parseFloat(b.rating)));
+      const avgRating = rated.length
+        ? (rated.reduce((s, b) => s + parseFloat(b.rating), 0) / rated.length).toFixed(2)
+        : '—';
+
+      document.getElementById('nav-book-count').textContent = totalBooks;
+      document.getElementById('stat-total-books').textContent = totalBooks;
+      document.getElementById('stat-total-pages').textContent = totalPages.toLocaleString();
+      document.getElementById('stat-avg-rating').textContent = avgRating;
+      document.getElementById('stat-dnf-count').textContent = dnfCount;
+
+      document.getElementById('excel-stat-books').textContent = totalBooks;
+      document.getElementById('excel-stat-pages').textContent = totalPages.toLocaleString();
+      document.getElementById('excel-stat-hours').textContent = totalHours.toFixed(1);
+      document.getElementById('excel-stat-rating').textContent = avgRating;
+      document.getElementById('excel-stat-dnf').textContent = dnfCount;
+
+      document.getElementById('fmt-physical').textContent = books.filter(b => b.type === 'Physical').length;
+      document.getElementById('fmt-ebook').textContent = books.filter(b => b.type === 'Ebook').length;
+      document.getElementById('fmt-audiobook').textContent = books.filter(b => b.type === 'Audiobook').length;
+    }
+
+    function renderLibrary() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const fmt = document.getElementById('filter-format').value;
+      const fnf = document.getElementById('filter-fnf').value;
+      const vibe = document.getElementById('filter-vibe').value;
+
+      const filtered = books.filter(b => {
+        if (fmt && b.type !== fmt) return false;
+        if (fnf && b.fnf !== fnf) return false;
+        if (vibe && b.vibe !== vibe) return false;
+        if (q) {
+          const hay = `${b.title} ${b.author} ${b.genre} ${b.subgenre} ${b.vibe} ${b.themes}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const emptyEl = document.getElementById('empty-library');
+      const tableWrap = document.getElementById('library-table-wrapper');
+      const tbody = document.getElementById('library-tbody');
+
+      if (books.length === 0) {
+        emptyEl.classList.remove('hidden');
+        tableWrap.classList.add('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      tableWrap.classList.remove('hidden');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-500 text-sm">No books match your current search/filters.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(b => `
+        <tr class="hover:bg-digi-sky/50 transition">
+          <td class="py-3.5 px-4">
+            <div class="font-bold text-slate-900">${escapeHtml(b.title)}</div>
+            <div class="text-xs text-slate-500">${escapeHtml(b.author)}${b.yearPub ? ` • ${escapeHtml(b.yearPub)}` : ''}</div>
+          </td>
+          <td class="py-3.5 px-4">
+            <span class="inline-flex text-xs font-semibold px-2 py-0.5 rounded-full bg-digi-blue-light text-digi-blue">${escapeHtml(b.type || '—')}</span>
+            <div class="text-xs text-slate-500 mt-1">${b.pages ? `${escapeHtml(b.pages)} pp` : ''}${b.hours ? ` • ${escapeHtml(b.hours)}h` : ''}</div>
+          </td>
+          <td class="py-3.5 px-4">
+            <div class="text-xs font-semibold text-slate-800">${escapeHtml(b.genre || '—')}</div>
+            <div class="text-[11px] text-slate-500">${escapeHtml(b.fnf || '')}</div>
+          </td>
+          <td class="py-3.5 px-4">
+            ${b.vibe ? `<span class="inline-flex text-xs font-semibold px-2.5 py-0.5 rounded-full bg-digi-orange-light text-digi-orange">${escapeHtml(b.vibe)}</span>` : '<span class="text-xs text-slate-400">—</span>'}
+          </td>
+          <td class="py-3.5 px-4 text-xs text-slate-600">
+            <div>${escapeHtml(b.dateStarted || '—')} → ${escapeHtml(b.dateFinished || '—')}</div>
+            ${b.daysToRead ? `<div class="text-[11px] text-slate-400">${escapeHtml(b.daysToRead)} days</div>` : ''}
+          </td>
+          <td class="py-3.5 px-4">
+            ${b.dnf
+              ? '<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">DNF</span>'
+              : `<span class="font-display font-bold text-amber-500">${b.rating ? `★ ${escapeHtml(b.rating)}` : '—'}</span>`}
+          </td>
+          <td class="py-3.5 px-4 text-right whitespace-nowrap">
+            <button type="button" onclick="editBook('${b.id}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-digi-blue hover:bg-digi-blue-light transition mr-1">Edit</button>
+            <button type="button" onclick="openDeleteModal('${b.id}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // =========================================================
+    // 8. GEMINI AI BOOK COVER SCANNER
+    // =========================================================
+    function handleCoverUpload(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      scannedFileName = file.name;
+      scannedImageMime = file.type || 'image/jpeg';
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target.result;
+        scannedImageBase64 = dataUrl.split(',')[1];
+        document.getElementById('scan-preview-img').src = dataUrl;
+        document.getElementById('scan-file-name').textContent = scannedFileName;
+        document.getElementById('scan-placeholder').classList.add('hidden');
+        document.getElementById('scan-preview-container').classList.remove('hidden');
+        document.getElementById('scan-preview-container').classList.add('flex');
+        document.getElementById('run-ai-scan-btn').disabled = false;
+        document.getElementById('clear-scan-btn').classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearScan() {
+      scannedImageBase64 = null;
+      scannedImageMime = null;
+      scannedFileName = '';
+      document.getElementById('cover-file-input').value = '';
+      document.getElementById('scan-placeholder').classList.remove('hidden');
+      document.getElementById('scan-preview-container').classList.add('hidden');
+      document.getElementById('scan-preview-container').classList.remove('flex');
+      document.getElementById('run-ai-scan-btn').disabled = true;
+      document.getElementById('clear-scan-btn').classList.add('hidden');
+      document.getElementById('scan-status').classList.add('hidden');
+    }
+
+    async function scanCoverWithAI() {
+      if (!scannedImageBase64) return;
+      const btn = document.getElementById('run-ai-scan-btn');
+      const spinner = document.getElementById('scan-spinner');
+      const btnText = document.getElementById('scan-btn-text');
+      const status = document.getElementById('scan-status');
+
+      btn.disabled = true;
+      spinner.classList.remove('hidden');
+      btnText.textContent = 'Scanning with Gemini AI...';
+      status.classList.remove('hidden');
+      status.className = 'mt-4 text-sm rounded-xl p-3.5 border bg-digi-blue-light border-blue-200 text-digi-blue';
+      status.textContent = 'Analyzing book cover and extracting metadata...';
+
+      const prompt = `Analyze this book cover image and extract as much accurate bibliographic metadata as you know.
+Return a JSON object with these exact keys (use empty string "" if unknown):
+Title, Author, Year Pub, Pub Language, Publisher, Author Birth, Author death, Gender, Nationality, Author Race, LGBTQ+, Disabled, F/NF, Genre, Subgenre, Takes place in, Vibe/Mood, Themes, Pages, Grade Level, Debut?, Series?
+For "F/NF" use "Fiction" or "Nonfiction". For "Debut?" and "Series?" use "Yes" or "No".`;
+
+      const payload = {
+        contents: [{
+          role: 'user',
+          parts: [
+            { text: prompt },
+            {
+              inlineData: {
+                mimeType: scannedImageMime || 'image/jpeg',
+                data: scannedImageBase64
+              }
+            }
+          ]
+        }],
+        generationConfig: {
+          responseMimeType: 'application/json'
+        }
+      };
+
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      try {
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(`API returned status ${res.status}`);
+        const data = await res.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) throw new Error('No metadata returned from Gemini API.');
+        const parsed = JSON.parse(text);
+
+        // Pre-fill form with extracted values
+        resetForm();
+        const fieldMap = {
+          'Title': 'f-title',
+          'Author': 'f-author',
+          'Year Pub': 'f-yearPub',
+          'Pub Language': 'f-pubLanguage',
+          'Publisher': 'f-publisher',
+          'Author Birth': 'f-authorBirth',
+          'Author death': 'f-authorDeath',
+          'Gender': 'f-gender',
+          'Nationality': 'f-nationality',
+          'Author Race': 'f-authorRace',
+          'LGBTQ+': 'f-lgbtq',
+          'Disabled': 'f-disabled',
+          'F/NF': 'f-fnf',
+          'Genre': 'f-genre',
+          'Subgenre': 'f-subgenre',
+          'Takes place in': 'f-setting',
+          'Vibe/Mood': 'f-vibe',
+          'Themes': 'f-themes',
+          'Pages': 'f-pages',
+          'Grade Level': 'f-gradeLevel',
+          'Debut?': 'f-debut',
+          'Series?': 'f-series'
+        };
+
+        let filledCount = 0;
+        Object.entries(fieldMap).forEach(([jsonKey, domId]) => {
+          const value = parsed[jsonKey];
+          if (value !== undefined && value !== null && String(value).trim() !== '') {
+            const el = document.getElementById(domId);
+            if (el) {
+              setSelectOrInput(el, String(value).trim());
+              setAiBadge(domId);
+              filledCount++;
+            }
+          }
+        });
+
+        // Always fill Cover Image Name
+        if (scannedFileName) {
+          document.getElementById('f-coverImageName').value = scannedFileName;
+          setAiBadge('f-coverImageName');
+        }
+
+        showToast(`AI pre-filled ${filledCount} fields! Please review and save.`, 'success');
+        switchTab('add');
+      } catch (err) {
+        status.className = 'mt-4 text-sm rounded-xl p-3.5 border bg-red-50 border-red-200 text-red-700';
+        status.textContent = `Could not scan cover: ${err.message}. You can still encode manually—Cover Image Name will be saved.`;
+        showToast('AI scan failed. Please check connection or encode manually.', 'error');
+      } finally {
+        btn.disabled = false;
+        spinner.classList.add('hidden');
+        btnText.textContent = '✨ Scan Cover with AI';
+      }
+    }
+
+    function setSelectOrInput(el, value) {
+      if (el.tagName === 'SELECT') {
+        const match = Array.from(el.options).find(o => o.value.toLowerCase() === value.toLowerCase());
+        if (match) {
+          el.value = match.value;
+        } else {
+          // Try partial match
+          const partial = Array.from(el.options).find(o => o.value && value.toLowerCase().includes(o.value.toLowerCase()));
+          if (partial) el.value = partial.value;
+        }
+      } else {
+        el.value = value;
+      }
+    }
+
+    // =========================================================
+    // 9. EXCEL EXPORT & IMPORT (SheetJS)
+    // =========================================================
+    function exportExcel() {
+      if (typeof XLSX === 'undefined') {
+        showToast('SheetJS library not loaded.', 'error');
+        return;
+      }
+
+      const rows = books.map(b => ({
+        'Title': b.title,
+        'Author': b.author,
+        'Year Pub': b.yearPub,
+        'Pub Language': b.pubLanguage,
+        'Publisher': b.publisher,
+        'Cover Image Name': b.coverImageName,
+        'Author Birth': b.authorBirth,
+        'Author Death': b.authorDeath,
+        'Gender': b.gender,
+        'Nationality': b.nationality,
+        'Author Race': b.authorRace,
+        'LGBTQ+': b.lgbtq,
+        'Disabled': b.disabled,
+        'Book Club Read?': b.bookClub,
+        'Re-read?': b.reread,
+        'Debut?': b.debut,
+        'New to me?': b.newToMe,
+        'Series?': b.series,
+        'Banned': b.banned,
+        'F/NF': b.fnf,
+        'POV': b.pov,
+        'Genre': b.genre,
+        'Subgenre': b.subgenre,
+        'Gay Rating': b.gayRating,
+        'Disability Rep': b.disabilityRep,
+        'Character Gender': b.charGender,
+        'Character Race': b.charRace,
+        'Takes place in': b.setting,
+        'Cry-o-meter': b.cryMeter,
+        'Spice Meter': b.spiceMeter,
+        'Vibe/Mood': b.vibe,
+        'Themes': b.themes,
+        'Trigger Warnings': b.triggers,
+        'Awards Won': b.awards,
+        'Bechdel Test': b.bechdel,
+        'Grade Level': b.gradeLevel,
+        'Type': b.type,
+        'Audiobook Narrator': b.narrator,
+        'Who recommended it': b.recommendedBy,
+        'Condition': b.condition,
+        'Where': b.where,
+        'Library': b.library,
+        'Donated?': b.donated,
+        'Date Started': b.dateStarted,
+        'Date Finished': b.dateFinished,
+        'Days to Read': b.daysToRead,
+        'Hours': b.hours,
+        'Speed': b.speed,
+        'Pages': b.pages,
+        'Word Count': b.wordCount,
+        'Rating': b.rating,
+        'DNF': b.dnf ? 'Yes' : 'No',
+        'Personal Notes': b.notes
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{}], { header: EXCEL_COLUMNS });
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Annual Template');
+      XLSX.writeFile(wb, 'Joshua_2027_Book_Tracker.xlsx');
+      showToast('Exported Joshua_2027_Book_Tracker.xlsx!', 'success');
+    }
+
+    function importExcel(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = new Uint8Array(ev.target.result);
+          const wb = XLSX.read(data, { type: 'array' });
+          const sheetName = wb.SheetNames.includes('Annual Template') ? 'Annual Template' : wb.SheetNames[0];
+          const ws = wb.Sheets[sheetName];
+          const json = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+          let importedCount = 0;
+          json.forEach(row => {
+            const title = String(row['Title'] || row['title'] || '').trim();
+            if (!title) return;
+            books.push({
+              id: 'bk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+              title,
+              author: String(row['Author'] || ''),
+              yearPub: String(row['Year Pub'] || ''),
+              pubLanguage: String(row['Pub Language'] || ''),
+              publisher: String(row['Publisher'] || ''),
+              coverImageName: String(row['Cover Image Name'] || ''),
+              authorBirth: String(row['Author Birth'] || ''),
+              authorDeath: String(row['Author Death'] || row['Author death'] || ''),
+              gender: String(row['Gender'] || ''),
+              nationality: String(row['Nationality'] || ''),
+              authorRace: String(row['Author Race'] || ''),
+              lgbtq: String(row['LGBTQ+'] || ''),
+              disabled: String(row['Disabled'] || ''),
+              bookClub: String(row['Book Club Read?'] || 'No'),
+              reread: String(row['Re-read?'] || 'No'),
+              debut: String(row['Debut?'] || 'No'),
+              newToMe: String(row['New to me?'] || 'Yes'),
+              series: String(row['Series?'] || 'No'),
+              banned: String(row['Banned'] || 'No'),
+              fnf: String(row['F/NF'] || ''),
+              pov: String(row['POV'] || ''),
+              genre: String(row['Genre'] || ''),
+              subgenre: String(row['Subgenre'] || ''),
+              gayRating: String(row['Gay Rating'] || ''),
+              disabilityRep: String(row['Disability Rep'] || ''),
+              charGender: String(row['Character Gender'] || ''),
+              charRace: String(row['Character Race'] || ''),
+              setting: String(row['Takes place in'] || ''),
+              cryMeter: String(row['Cry-o-meter'] || ''),
+              spiceMeter: String(row['Spice Meter'] || ''),
+              vibe: String(row['Vibe/Mood'] || ''),
+              themes: String(row['Themes'] || ''),
+              triggers: String(row['Trigger Warnings'] || ''),
+              awards: String(row['Awards Won'] || ''),
+              bechdel: String(row['Bechdel Test'] || ''),
+              gradeLevel: String(row['Grade Level'] || ''),
+              type: String(row['Type'] || 'Physical'),
+              narrator: String(row['Audiobook Narrator'] || ''),
+              recommendedBy: String(row['Who recommended it'] || ''),
+              condition: String(row['Condition'] || ''),
+              where: String(row['Where'] || ''),
+              library: String(row['Library'] || 'No'),
+              donated: String(row['Donated?'] || 'No'),
+              dateStarted: String(row['Date Started'] || ''),
+              dateFinished: String(row['Date Finished'] || ''),
+              daysToRead: String(row['Days to Read'] || ''),
+              hours: String(row['Hours'] || ''),
+              speed: String(row['Speed'] || ''),
+              pages: String(row['Pages'] || ''),
+              wordCount: String(row['Word Count'] || ''),
+              rating: String(row['Rating'] || ''),
+              dnf: String(row['DNF'] || '').toLowerCase() === 'yes' || row['DNF'] === true,
+              notes: String(row['Personal Notes'] || '')
+            });
+            importedCount++;
+          });
+
+          saveBooks();
+          renderAll();
+          showToast(`Imported ${importedCount} book(s) (cost columns skipped).`, 'success');
+          switchTab('library');
+        } catch (err) {
+          showToast(`Import failed: ${err.message}`, 'error');
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // =========================================================
+    // 10. UTILITIES
+    // =========================================================
+    function val(id) {
+      const el = document.getElementById(id);
+      return el ? el.value.trim() : '';
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>
